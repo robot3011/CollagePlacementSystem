@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Placement-system architecture
+- Keep role membership in `public.user_roles`; derive student access from the student's own roster row, because self-service student registration must never grant staff roles.
+- Enforce application eligibility, offer limits, and staff access in database policies/functions as well as the interface, because client controls are not a security boundary.
+- Keep placement documents in private object storage and expose them only through owner-scoped or placement-admin policies, because offer letters contain personal information.
