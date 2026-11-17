@@ -14,7 +14,200 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      campus_applications: {
+        Row: {
+          applied_at: string
+          company_id: string
+          id: string
+          offer_file_path: string | null
+          status: Database["public"]["Enums"]["campus_application_status"]
+          student_id: string
+          updated_at: string
+        }
+        Insert: {
+          applied_at?: string
+          company_id: string
+          id?: string
+          offer_file_path?: string | null
+          status?: Database["public"]["Enums"]["campus_application_status"]
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          applied_at?: string
+          company_id?: string
+          id?: string
+          offer_file_path?: string | null
+          status?: Database["public"]["Enums"]["campus_application_status"]
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campus_applications_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "placement_companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campus_applications_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "student_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      off_campus_applications: {
+        Row: {
+          applied_at: string
+          company_name: string
+          created_at: string
+          id: string
+          job_role: string
+          notes: string
+          status: Database["public"]["Enums"]["off_campus_status"]
+          student_id: string
+          updated_at: string
+        }
+        Insert: {
+          applied_at?: string
+          company_name: string
+          created_at?: string
+          id?: string
+          job_role: string
+          notes?: string
+          status?: Database["public"]["Enums"]["off_campus_status"]
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          applied_at?: string
+          company_name?: string
+          created_at?: string
+          id?: string
+          job_role?: string
+          notes?: string
+          status?: Database["public"]["Enums"]["off_campus_status"]
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "off_campus_applications_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "student_records"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      placement_companies: {
+        Row: {
+          company_name: string
+          created_at: string
+          created_by: string
+          drive_date: string
+          eligibility_cgpa: number
+          id: string
+          is_active: boolean
+          job_description: string
+          job_role: string
+          tier: Database["public"]["Enums"]["placement_tier"]
+          updated_at: string
+        }
+        Insert: {
+          company_name: string
+          created_at?: string
+          created_by: string
+          drive_date: string
+          eligibility_cgpa: number
+          id?: string
+          is_active?: boolean
+          job_description: string
+          job_role: string
+          tier: Database["public"]["Enums"]["placement_tier"]
+          updated_at?: string
+        }
+        Update: {
+          company_name?: string
+          created_at?: string
+          created_by?: string
+          drive_date?: string
+          eligibility_cgpa?: number
+          id?: string
+          is_active?: boolean
+          job_description?: string
+          job_role?: string
+          tier?: Database["public"]["Enums"]["placement_tier"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      student_records: {
+        Row: {
+          branch: string
+          cgpa: number
+          course: string
+          created_at: string
+          email: string
+          full_name: string
+          id: string
+          placement_status: string
+          section: string
+          updated_at: string
+          usn: string
+        }
+        Insert: {
+          branch: string
+          cgpa: number
+          course: string
+          created_at?: string
+          email: string
+          full_name: string
+          id: string
+          placement_status?: string
+          section: string
+          updated_at?: string
+          usn: string
+        }
+        Update: {
+          branch?: string
+          cgpa?: number
+          course?: string
+          created_at?: string
+          email?: string
+          full_name?: string
+          id?: string
+          placement_status?: string
+          section?: string
+          updated_at?: string
+          usn?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["placement_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["placement_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["placement_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -23,7 +216,21 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      [_ in never]: never
+      campus_application_status:
+        | "applied"
+        | "shortlisted"
+        | "selected"
+        | "offer_received"
+        | "accepted"
+        | "rejected"
+      off_campus_status:
+        | "saved"
+        | "applied"
+        | "interview"
+        | "offer"
+        | "rejected"
+      placement_role: "placement_admin" | "management"
+      placement_tier: "mass" | "core" | "dream"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +357,18 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      campus_application_status: [
+        "applied",
+        "shortlisted",
+        "selected",
+        "offer_received",
+        "accepted",
+        "rejected",
+      ],
+      off_campus_status: ["saved", "applied", "interview", "offer", "rejected"],
+      placement_role: ["placement_admin", "management"],
+      placement_tier: ["mass", "core", "dream"],
+    },
   },
 } as const
