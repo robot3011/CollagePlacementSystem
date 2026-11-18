@@ -8,6 +8,27 @@
       "when": 1794898775611,
       "tag": "0000_create_placement_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795015877977,
+      "tag": "0001_secure_placement_workflows",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795015916048,
+      "tag": "0002_lock_student_academics_and_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795015947428,
+      "tag": "0003_create_student_record_on_signup",
+      "breakpoints": true
     }
   ]
 }

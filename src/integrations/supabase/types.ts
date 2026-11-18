@@ -213,7 +213,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["placement_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      is_placement_staff: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
       campus_application_status:

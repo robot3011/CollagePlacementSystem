@@ -1,3 +1,3 @@
-- [ ] Create Cloud schema, protected offer storage, and placement eligibility rules.
-- [ ] Build secure account entry, student registration, and student/staff/management workspaces.
-- [ ] Add focused business-rule tests and verify the preview and main portal flows.
+- [ ] Secure the existing placement records, eligibility checks, staff access, and private offer-letter storage.
+- [ ] Build student sign-in and registration, plus student, placement-admin, and management workspaces.
+- [ ] Add focused business-rule tests and verify the preview and primary user flows.
