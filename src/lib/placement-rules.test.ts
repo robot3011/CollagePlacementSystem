@@ -13,6 +13,12 @@ describe("campus placement rules", () => {
   it("blocks any student with two accepted offers", () => {
     expect(campusEligibility({ ...base, targetTier: "dream", acceptedTiers: ["mass", "core"] }).ok).toBe(false);
   });
+  it("allows applications while one accepted offer remains below the two-offer ceiling", () => {
+    expect(campusEligibility({ ...base, targetTier: "dream", acceptedTiers: ["core"] }).ok).toBe(true);
+  });
+  it("allows a student to apply at the same tier as an accepted offer", () => {
+    expect(campusEligibility({ ...base, targetTier: "core", acceptedTiers: ["core"] }).ok).toBe(true);
+  });
   it("blocks students below the CGPA cutoff", () => {
     expect(campusEligibility({ ...base, cgpa: 6.9 }).ok).toBe(false);
   });

@@ -1,3 +1,3 @@
-- [ ] Secure the existing placement records, eligibility checks, staff access, and private offer-letter storage.
-- [ ] Build student sign-in and registration, plus student, placement-admin, and management workspaces.
-- [ ] Add focused business-rule tests and verify the preview and primary user flows.
+- [x] Secure placement records, eligibility checks, staff access, and private offer-letter storage.
+- [x] Build student sign-in and registration, plus student, placement-admin, and management workspaces.
+- [ ] Verify the preview and primary user flows; assign placement-admin access after the supplied email registers.

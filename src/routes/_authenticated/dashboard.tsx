@@ -1,12 +1,12 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ArrowDownRight, ArrowUpRight, BriefcaseBusiness, Building2, CalendarDays, Check, ChevronDown, CircleHelp, FileUp, Filter, GraduationCap, LayoutDashboard, LogOut, Plus, Search, ShieldCheck, UserRound, Users, X } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, Building2, CalendarDays, Check, CircleHelp, FileUp, Filter, GraduationCap, LayoutDashboard, LogOut, Plus, Search, ShieldCheck, UserRound, Users, X, Pencil, Trash2, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { attachOfferLetter, createPlacementDrive, getPlacementWorkspace, updateCampusOutcome, updateDriveStatus, updateOffCampusApplication, saveOffCampusApplication } from "@/lib/placement.functions";
+import { applyToDrive, attachOfferLetter, createPlacementDrive, deletePlacementDrive, getPlacementWorkspace, updateCampusOutcome, updateDriveStatus, updateOffCampusApplication, saveOffCampusApplication, updatePlacementDrive, updateStudentProfile } from "@/lib/placement.functions";
 import { campusEligibility, tierLabel, type PlacementTier } from "@/lib/placement-rules";
 
 const workspaceQuery = queryOptions({ queryKey: ["placement-workspace"], queryFn: () => getPlacementWorkspace() });
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   component: Dashboard,
 });
 
-type Section = "overview" | "drives" | "applications" | "off-campus" | "policy" | "candidates" | "company-management" | "reports";
+type Section = "overview" | "drives" | "applications" | "off-campus" | "policy" | "candidates" | "company-management" | "reports" | "profile";
 
 const campusStatuses = ["applied", "shortlisted", "selected", "offer_received", "accepted", "rejected"] as const;
 const offCampusStatuses = ["saved", "applied", "interview", "offer", "rejected"] as const;
@@ -58,6 +58,7 @@ function Dashboard() {
     { id: "applications", label: "Campus applications", icon: Check, visible: true },
     { id: "off-campus", label: "Off-campus tracker", icon: ArrowUpRight, visible: true },
     { id: "policy", label: "Placement policy", icon: CircleHelp, visible: true },
+    { id: "profile", label: "Profile & security", icon: UserRound, visible: true },
     { id: "candidates", label: "Candidate search", icon: Users, visible: placementAdmin || management },
     { id: "company-management", label: "Company management", icon: Building2, visible: placementAdmin },
     { id: "reports", label: "Reports & analytics", icon: LayoutDashboard, visible: placementAdmin || management },
@@ -136,11 +137,12 @@ function Dashboard() {
               return <tr key={application.id}><td><b>{company?.company_name ?? "Company"}</b><small>{company?.job_role ?? "Campus role"}</small></td>{staff && <td><b>{student?.full_name ?? "Student"}</b><small>{student?.usn ?? ""}</small></td>}<td>{dateLabel(application.applied_at)}</td><td><StatusPill status={application.status} /></td><td>{application.offer_file_path ? <Button size="sm" variant="outline" onClick={async () => { const { data, error } = await supabase.storage.from("placement-offer-letters").createSignedUrl(application.offer_file_path ?? "", 600); if (error || !data?.signedUrl) toast.error("This offer letter is not available."); else window.open(data.signedUrl, "_blank", "noopener,noreferrer"); }}>View PDF</Button> : <span className="quiet-cell">Not available</span>}</td>{placementAdmin && <td><select aria-label={`Update status for ${company?.company_name ?? "application"}`} value={application.status} onChange={async (event) => { try { await updateCampusOutcome({ data: { id: application.id, status: event.target.value as typeof campusStatuses[number] } }); toast.success("Application outcome updated."); await refresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not update outcome."); } }}>{campusStatuses.map((status) => <option key={status} value={status}>{statusName(status)}</option>)}</select></td>}</tr>;
             })}</tbody></table></div>{workspace.campusApplications.length === 0 && <EmptyState title="No campus applications yet" detail="Applications to campus drives will appear here." />}
           </section>}
-          {section === "off-campus" && <OffCampusPanel applications={workspace.offCampusApplications} refresh={refresh} />}
+          {section === "off-campus" && <OffCampusPanel applications={workspace.offCampusApplications} refresh={refresh} isStaff={staff} />}
           {section === "policy" && <PolicyPage />}
-          {section === "company-management" && placementAdmin && <CompanyManagement companies={workspace.companies} showForm={showDriveForm} setShowForm={setShowDriveForm} refresh={refresh} />}
+          {section === "company-management" && placementAdmin && <CompanyManagement companies={workspace.companies} applications={workspace.campusApplications} showForm={showDriveForm} setShowForm={setShowDriveForm} refresh={refresh} />}
           {section === "candidates" && staff && <CandidateSearch students={workspace.students} applications={workspace.campusApplications} companies={workspace.companies} search={search} setSearch={setSearch} branch={branchFilter} setBranch={setBranchFilter} placementAdmin={placementAdmin} refresh={refresh} />}
           {section === "reports" && staff && <ReportsPanel students={workspace.students} companies={workspace.companies} applications={workspace.campusApplications} branchStats={branchStats} placedCount={placedCount} acceptedCount={accepted.length} />}
+          {section === "profile" && <ProfilePanel student={workspace.student} refresh={refresh} />}
         </div>
       </main>
     </div>
@@ -196,7 +198,7 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-state"><span><BriefcaseBusiness size={21} /></span><h3>{title}</h3><p>{detail}</p></div>;
 }
 
-function OffCampusPanel({ applications, refresh }: { applications: Workspace["offCampusApplications"]; refresh: () => void }) {
+function OffCampusPanel({ applications, refresh, isStaff }: { applications: Workspace["offCampusApplications"]; refresh: () => void; isStaff: boolean }) {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -208,18 +210,23 @@ function OffCampusPanel({ applications, refresh }: { applications: Workspace["of
       toast.success("Off-campus application saved."); setAdding(false); refresh();
     } catch { toast.error("Could not save this application."); } finally { setBusy(false); }
   }
-  return <section className="section-content"><PageHeading eyebrow="YOUR INDEPENDENT SEARCH" title="Off-campus tracker" subtitle="Keep external applications, interviews, and offers organized." action={<Button onClick={() => setAdding((open) => !open)}>{adding ? <X size={16} /> : <Plus size={16} />}{adding ? "Cancel" : "Add application"}</Button>} />
+  return <section className="section-content"><PageHeading eyebrow={isStaff ? "STUDENT PLACEMENT RECORDS" : "YOUR INDEPENDENT SEARCH"} title="Off-campus tracker" subtitle={isStaff ? "Review off-campus opportunities recorded by students." : "Keep external applications, interviews, and offers organized."} action={!isStaff && <Button onClick={() => setAdding((open) => !open)}>{adding ? <X size={16} /> : <Plus size={16} />}{adding ? "Cancel" : "Add application"}</Button>} />
     {adding && <form className="inline-form-panel" onSubmit={submit}><div className="panel-heading"><div><span className="eyebrow">NEW ENTRY</span><h2>Add an application</h2></div></div><div className="form-grid-two"><label>Company name<input name="companyName" required placeholder="Company" /></label><label>Job role<input name="jobRole" required placeholder="Role title" /></label><label>Applied date<input name="appliedAt" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label><label>Notes<input name="notes" placeholder="Optional details" /></label></div><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save application"}</Button></form>}
-    {applications.length ? <div className="application-list">{applications.map((application) => <article className="application-card" key={application.id}><span className="application-logo"><Building2 size={18} /></span><span className="application-info"><b>{application.company_name}</b><small>{application.job_role} · Applied {dateLabel(application.applied_at)}</small>{application.notes && <small>{application.notes}</small>}</span><select aria-label={`Status for ${application.company_name}`} value={application.status} onChange={async (event) => { try { await updateOffCampusApplication({ data: { id: application.id, status: event.target.value as typeof offCampusStatuses[number], notes: application.notes } }); toast.success("Tracker updated."); refresh(); } catch { toast.error("Could not update tracker."); } }}>{offCampusStatuses.map((status) => <option key={status} value={status}>{statusName(status)}</option>)}</select></article>)}</div> : <EmptyState title="Your tracker is ready" detail="Add an off-campus application to follow its progress here." />}</section>;
+    {applications.length ? <div className="application-list">{applications.map((application) => <article className="application-card" key={application.id}><span className="application-logo"><Building2 size={18} /></span><span className="application-info"><b>{application.company_name}</b><small>{application.job_role} · Applied {dateLabel(application.applied_at)}</small>{application.notes && <small>{application.notes}</small>}</span>{isStaff ? <StatusPill status={application.status} /> : <select aria-label={`Status for ${application.company_name}`} value={application.status} onChange={async (event) => { try { await updateOffCampusApplication({ data: { id: application.id, status: event.target.value as typeof offCampusStatuses[number], notes: application.notes } }); toast.success("Tracker updated."); refresh(); } catch { toast.error("Could not update tracker."); } }}>{offCampusStatuses.map((status) => <option key={status} value={status}>{statusName(status)}</option>)}</select>}</article>)}</div> : <EmptyState title={isStaff ? "No off-campus records" : "Your tracker is ready"} detail={isStaff ? "Student off-campus applications will appear here." : "Add an off-campus application to follow its progress here."} />}</section>;
 }
 
 function CandidateSearch({ students, applications, companies, search, setSearch, branch, setBranch, placementAdmin, refresh }: { students: Workspace["students"]; applications: Workspace["campusApplications"]; companies: Workspace["companies"]; search: string; setSearch: (value: string) => void; branch: string; setBranch: (value: string) => void; placementAdmin: boolean; refresh: () => void }) {
   const branches = Array.from(new Set(students.map((student) => student.branch))).sort();
+  const courses = Array.from(new Set(students.map((student) => student.course))).sort();
+  const sections = Array.from(new Set(students.map((student) => student.section))).sort();
+  const [course, setCourse] = useState("all");
+  const [section, setSection] = useState("all");
+  const [status, setStatus] = useState("all");
   const filtered = students.filter((student) => {
     const q = search.trim().toLowerCase();
-    return (branch === "all" || student.branch === branch) && (!q || `${student.full_name} ${student.usn} ${student.email} ${student.course} ${student.branch} ${student.section}`.toLowerCase().includes(q));
+    return (branch === "all" || student.branch === branch) && (course === "all" || student.course === course) && (section === "all" || student.section === section) && (status === "all" || student.placement_status === status) && (!q || `${student.full_name} ${student.usn} ${student.email} ${student.course} ${student.branch} ${student.section}`.toLowerCase().includes(q));
   });
-  return <section className="section-content"><PageHeading eyebrow="STUDENT RECORDS" title="Candidate search" subtitle="Filter the student register and review placement status." /><div className="filter-toolbar"><div className="search-control"><Search size={16} /><input aria-label="Search candidates" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, university number, email…" /></div><select aria-label="Filter candidates by branch" value={branch} onChange={(event) => setBranch(event.target.value)}><option value="all">All branches</option>{branches.map((item) => <option key={item}>{item}</option>)}</select></div>
+  return <section className="section-content"><PageHeading eyebrow="STUDENT RECORDS" title="Candidate search" subtitle="Filter the student register and review placement status." /><div className="filter-toolbar"><div className="search-control"><Search size={16} /><input aria-label="Search candidates" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, university number, email…" /></div><select aria-label="Filter candidates by branch" value={branch} onChange={(event) => setBranch(event.target.value)}><option value="all">All branches</option>{branches.map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter candidates by course" value={course} onChange={(event) => setCourse(event.target.value)}><option value="all">All courses</option>{courses.map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter candidates by section" value={section} onChange={(event) => setSection(event.target.value)}><option value="all">All sections</option>{sections.map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Filter candidates by placement status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All statuses</option><option value="placed">Placed</option><option value="unplaced">Unplaced</option></select></div>
     <div className="table-wrap"><table><thead><tr><th>Student</th><th>Course / branch</th><th>Section</th><th>CGPA</th><th>Placement status</th><th>Applications</th></tr></thead><tbody>{filtered.map((student) => <tr key={student.id}><td><b>{student.full_name}</b><small>{student.usn} · {student.email}</small></td><td>{student.course} · {student.branch}</td><td>{student.section}</td><td>{student.cgpa.toFixed(2)}</td><td><StatusPill status={student.placement_status} /></td><td>{applications.filter((app) => app.student_id === student.id).length}</td></tr>)}</tbody></table></div>
     {placementAdmin && applications.length > 0 && <div className="panel-heading candidate-outcomes-heading"><div><span className="eyebrow">APPLICATION OUTCOMES</span><h2>Recent campus applications</h2></div></div>}
     {placementAdmin && applications.slice(0, 8).map((application) => { const company = companies.find((item) => item.id === application.company_id); const student = students.find((item) => item.id === application.student_id); return <CandidateOutcomeRow key={application.id} application={application} companyName={company?.company_name ?? "Company"} studentName={student?.full_name ?? "Student"} refresh={refresh} />; })}
@@ -227,7 +234,7 @@ function CandidateSearch({ students, applications, companies, search, setSearch,
 }
 
 function CandidateOutcomeRow({ application, companyName, studentName, refresh }: { application: Workspace["campusApplications"][number]; companyName: string; studentName: string; refresh: () => void }) {
-  const inputRef = useState<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -241,22 +248,47 @@ function CandidateOutcomeRow({ application, companyName, studentName, refresh }:
     setBusy(false);
     event.target.value = "";
   }
-  return <div className="outcome-row"><span><b>{studentName}</b><small>{companyName}</small></span><StatusPill status={application.status} /><label className="upload-label"><input aria-label={`Upload offer letter for ${studentName} at ${companyName}`} type="file" accept="application/pdf" onChange={upload} /><Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => inputRef[0]?.click()}>{busy ? "Uploading…" : <><FileUp size={15} /> {application.offer_file_path ? "Replace PDF" : "Upload PDF"}</>}</Button></label></div>;
+  return <div className="outcome-row"><span><b>{studentName}</b><small>{companyName}</small></span><StatusPill status={application.status} /><label className="upload-label"><input ref={inputRef} aria-label={`Upload offer letter for ${studentName} at ${companyName}`} type="file" accept="application/pdf" onChange={upload} /><Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => inputRef.current?.click()}>{busy ? "Uploading…" : <><FileUp size={15} /> {application.offer_file_path ? "Replace PDF" : "Upload PDF"}</>}</Button></label></div>;
 }
 
-function CompanyManagement({ companies, showForm, setShowForm, refresh }: { companies: Workspace["companies"]; showForm: boolean; setShowForm: (show: boolean) => void; refresh: () => void }) {
+function CompanyManagement({ companies, applications, showForm, setShowForm, refresh }: { companies: Workspace["companies"]; applications: Workspace["campusApplications"]; showForm: boolean; setShowForm: (show: boolean) => void; refresh: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<Workspace["companies"][number] | null>(null);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true);
     const form = new FormData(event.currentTarget);
     try {
-      await createPlacementDrive({ data: { companyName: String(form.get("companyName")), tier: String(form.get("tier")) as PlacementTier, jobRole: String(form.get("jobRole")), jobDescription: String(form.get("jobDescription")), eligibilityCgpa: Number(form.get("eligibilityCgpa")), driveDate: String(form.get("driveDate")) } });
-      toast.success("Recruitment drive created."); setShowForm(false); refresh();
+      const values = { companyName: String(form.get("companyName")), tier: String(form.get("tier")) as PlacementTier, jobRole: String(form.get("jobRole")), jobDescription: String(form.get("jobDescription")), eligibilityCgpa: Number(form.get("eligibilityCgpa")), driveDate: String(form.get("driveDate")) };
+      if (editing) { await updatePlacementDrive({ data: { id: editing.id, ...values } }); toast.success("Recruitment drive updated."); }
+      else { await createPlacementDrive({ data: values }); toast.success("Recruitment drive created."); }
+      setShowForm(false); setEditing(null); refresh();
     } catch { toast.error("Could not create this drive."); } finally { setBusy(false); }
   }
-  return <section className="section-content"><PageHeading eyebrow="DRIVE ADMINISTRATION" title="Company management" subtitle="Create campus drives and update company recruitment details." action={<Button onClick={() => setShowForm(!showForm)}>{showForm ? <X size={16} /> : <Plus size={16} />}{showForm ? "Cancel" : "Add a drive"}</Button>} />
-    {showForm && <form className="inline-form-panel" onSubmit={submit}><div className="panel-heading"><div><span className="eyebrow">NEW CAMPUS DRIVE</span><h2>Drive details</h2></div></div><div className="form-grid-two"><label>Company name<input name="companyName" required placeholder="Company" /></label><label>Job role<input name="jobRole" required placeholder="Role title" /></label><label>Tier<select name="tier"><option value="mass">Mass recruiter · Tier 1</option><option value="core">Core company · Tier 2</option><option value="dream">Dream company · Tier 3</option></select></label><label>Minimum CGPA<input name="eligibilityCgpa" type="number" min="0" max="10" step="0.01" required placeholder="e.g. 7.0" /></label><label>Drive date<input name="driveDate" type="date" required /></label><label className="wide-field">Job description<textarea name="jobDescription" required rows={3} placeholder="Role, skills, and other requirements" /></label></div><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Publish drive"} <ArrowUpRight size={15} /></Button></form>}
-    <div className="table-wrap"><table><thead><tr><th>Company</th><th>Role</th><th>Tier</th><th>Minimum CGPA</th><th>Drive date</th><th>Applicants</th><th>Availability</th><th>Action</th></tr></thead><tbody>{companies.map((company) => <tr key={company.id}><td><b>{company.company_name}</b></td><td>{company.job_role}</td><td>{company.tier.toUpperCase()}</td><td>{company.eligibility_cgpa.toFixed(2)}</td><td>{dateLabel(company.drive_date)}</td><td>{company.is_active ? "Open" : "Closed"}</td><td><StatusPill status={company.is_active ? "open" : "closed"} /></td><td><Button size="sm" variant="outline" onClick={async () => { try { await updateDriveStatus({ data: { id: company.id, isActive: !company.is_active } }); toast.success(company.is_active ? "Drive closed." : "Drive reopened."); refresh(); } catch { toast.error("Could not update drive."); } }}>{company.is_active ? "Close drive" : "Reopen"}</Button></td></tr>)}</tbody></table></div>{companies.length === 0 && <EmptyState title="No campus drives yet" detail="Add a drive to start coordinating campus recruitment." />}</section>;
+  return <section className="section-content"><PageHeading eyebrow="DRIVE ADMINISTRATION" title="Company management" subtitle="Create campus drives and update company recruitment details." action={<Button onClick={() => { setEditing(null); setShowForm(!showForm); }}>{showForm ? <X size={16} /> : <Plus size={16} />}{showForm ? "Cancel" : "Add a drive"}</Button>} />
+    {showForm && <form className="inline-form-panel" onSubmit={submit}><div className="panel-heading"><div><span className="eyebrow">{editing ? "EDIT CAMPUS DRIVE" : "NEW CAMPUS DRIVE"}</span><h2>Drive details</h2></div></div><div className="form-grid-two"><label>Company name<input name="companyName" required defaultValue={editing?.company_name ?? ""} placeholder="Company" /></label><label>Job role<input name="jobRole" required defaultValue={editing?.job_role ?? ""} placeholder="Role title" /></label><label>Tier<select name="tier" defaultValue={editing?.tier ?? "mass"}><option value="mass">Mass recruiter · Tier 1</option><option value="core">Core company · Tier 2</option><option value="dream">Dream company · Tier 3</option></select></label><label>Minimum CGPA<input name="eligibilityCgpa" type="number" min="0" max="10" step="0.01" required defaultValue={editing?.eligibility_cgpa ?? ""} placeholder="e.g. 7.0" /></label><label>Drive date<input name="driveDate" type="date" required defaultValue={editing?.drive_date ?? ""} /></label><label className="wide-field">Job description<textarea name="jobDescription" required rows={3} defaultValue={editing?.job_description ?? ""} placeholder="Role, skills, and other requirements" /></label></div><Button type="submit" disabled={busy}>{busy ? "Saving…" : editing ? "Save changes" : "Publish drive"} <ArrowUpRight size={15} /></Button></form>}
+    <div className="table-wrap"><table><thead><tr><th>Company</th><th>Role</th><th>Tier</th><th>Minimum CGPA</th><th>Drive date</th><th>Applicants</th><th>Availability</th><th>Actions</th></tr></thead><tbody>{companies.map((company) => <tr key={company.id}><td><b>{company.company_name}</b></td><td>{company.job_role}</td><td>{company.tier.toUpperCase()}</td><td>{company.eligibility_cgpa.toFixed(2)}</td><td>{dateLabel(company.drive_date)}</td><td>{applications.filter((app) => app.company_id === company.id).length}</td><td><StatusPill status={company.is_active ? "open" : "closed"} /></td><td className="table-actions"><Button size="sm" variant="outline" aria-label={`Edit ${company.company_name}`} onClick={() => { setEditing(company); setShowForm(true); }}><Pencil size={14} />Edit</Button><Button size="sm" variant="outline" onClick={async () => { try { await updateDriveStatus({ data: { id: company.id, isActive: !company.is_active } }); toast.success(company.is_active ? "Drive closed." : "Drive reopened."); refresh(); } catch { toast.error("Could not update drive."); } }}>{company.is_active ? "Close drive" : "Reopen"}</Button><Button size="sm" variant="ghost" aria-label={`Delete ${company.company_name}`} onClick={async () => { if (!window.confirm(`Delete the ${company.company_name} drive? Drives with applications cannot be removed.`)) return; try { await deletePlacementDrive({ data: { id: company.id } }); toast.success("Drive removed."); refresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not remove this drive."); } }}><Trash2 size={14} /></Button></td></tr>)}</tbody></table></div>{companies.length === 0 && <EmptyState title="No campus drives yet" detail="Add a drive to start coordinating campus recruitment." />}</section>;
+}
+
+function ProfilePanel({ student, refresh }: { student: Workspace["student"]; refresh: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  async function saveName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true);
+    const form = new FormData(event.currentTarget);
+    try { await updateStudentProfile({ data: { fullName: String(form.get("fullName") ?? "") } }); toast.success("Profile updated."); refresh(); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Could not update profile."); }
+    finally { setBusy(false); }
+  }
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setPasswordBusy(true);
+    const form = new FormData(event.currentTarget);
+    const password = String(form.get("newPassword") ?? "");
+    if (password.length < 8) { toast.error("Use at least 8 characters for your password."); setPasswordBusy(false); return; }
+    try { const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; event.currentTarget.reset(); toast.success("Password changed."); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Could not change password."); }
+    finally { setPasswordBusy(false); }
+  }
+  return <section className="section-content"><PageHeading eyebrow="ACCOUNT SETTINGS" title="Profile & security" subtitle="Manage your account details and sign-in security." /><div className="profile-grid"><form className="profile-panel" onSubmit={saveName}><div className="panel-heading"><div><span className="eyebrow">PERSONAL DETAILS</span><h2>Profile</h2></div><UserRound size={20} /></div>{student ? <><label>Full name<input name="fullName" required minLength={2} maxLength={120} defaultValue={student.full_name} /></label><label>Email address<input value={student.email} readOnly /></label><div className="profile-academics"><span><small>UNIVERSITY NUMBER</small><b>{student.usn}</b></span><span><small>COURSE / BRANCH</small><b>{student.course} · {student.branch}</b></span><span><small>SECTION · CGPA</small><b>{student.section} · {student.cgpa.toFixed(2)}</b></span><span><small>PLACEMENT STATUS</small><StatusPill status={student.placement_status} /></span></div><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save profile"}</Button></> : <p className="quiet-cell">This account does not have a student record. Contact your placement administrator to update staff details.</p>}</form><form className="profile-panel" onSubmit={changePassword}><div className="panel-heading"><div><span className="eyebrow">SIGN-IN SECURITY</span><h2>Change password</h2></div><LockKeyhole size={20} /></div><p className="profile-help">Choose a password with at least 8 characters.</p><label>New password<input name="newPassword" type="password" minLength={8} autoComplete="new-password" required /></label><Button type="submit" disabled={passwordBusy}>{passwordBusy ? "Updating…" : "Update password"}</Button></form></div></section>;
 }
 
 function ReportsPanel({ students, companies, applications, branchStats, placedCount, acceptedCount }: { students: Workspace["students"]; companies: Workspace["companies"]; applications: Workspace["campusApplications"]; branchStats: [string, { total: number; placed: number }][]; placedCount: number; acceptedCount: number }) {
