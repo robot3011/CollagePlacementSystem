@@ -281,10 +281,11 @@ function ProfilePanel({ student, refresh }: { student: Workspace["student"]; ref
   }
   async function changePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setPasswordBusy(true);
+    const passwordForm = event.currentTarget;
     const form = new FormData(event.currentTarget);
     const password = String(form.get("newPassword") ?? "");
     if (password.length < 8) { toast.error("Use at least 8 characters for your password."); setPasswordBusy(false); return; }
-    try { const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; event.currentTarget.reset(); toast.success("Password changed."); }
+    try { const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; passwordForm.reset(); toast.success("Password changed."); }
     catch (error) { toast.error(error instanceof Error ? error.message : "Could not change password."); }
     finally { setPasswordBusy(false); }
   }
