@@ -24,6 +24,7 @@ export type Database = {
           student_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           applied_at?: string
           company_id: string
@@ -71,6 +72,7 @@ export type Database = {
           student_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           applied_at?: string
           company_name: string
@@ -117,6 +119,7 @@ export type Database = {
           tier: Database["public"]["Enums"]["placement_tier"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           company_name: string
           created_at?: string
@@ -159,6 +162,7 @@ export type Database = {
           updated_at: string
           usn: string
         }
+        ComputedFields: never
         Insert: {
           branch: string
           cgpa: number
@@ -194,6 +198,7 @@ export type Database = {
           role: Database["public"]["Enums"]["placement_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string

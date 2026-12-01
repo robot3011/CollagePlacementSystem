@@ -34,3 +34,4 @@ use the editor.
 - Enforce application eligibility, offer limits, and staff access in database policies/functions as well as the interface, because client controls are not a security boundary.
 - Keep placement documents in private object storage and expose them only through owner-scoped or placement-admin policies, because offer letters contain personal information.
 - Route profile and drive changes through authenticated server functions with explicit staff-role checks, because interface controls do not enforce access.
+- Restrict security-definer role checks to the authenticated caller, because row policies need these helpers without exposing other users' roles.
