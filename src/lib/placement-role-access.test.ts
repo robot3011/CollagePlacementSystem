@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const migration = readFileSync(
-  new URL("../../drizzle/migrations/0004_restrict_role_checks_to_current_user.sql", import.meta.url),
+  resolve(process.cwd(), "drizzle/migrations/0004_restrict_role_checks_to_current_user.sql"),
   "utf8",
 );
 
