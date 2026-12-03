@@ -1,4 +1,4 @@
 - [x] Secure placement records, eligibility checks, staff access, and private offer-letter storage.
 - [x] Build student sign-in and registration, plus student, placement-admin, and management workspaces.
 - [x] Verify sign-in and student registration screens, mobile layout, eligibility rules, and route checks.
-- [ ] Assign placement-administrator access to bajethaparthik030330@gmail.com after registration and email confirmation.
+- [x] Assign placement-administrator access to bajethaparthik030330@gmail.com after registration and email confirmation.
