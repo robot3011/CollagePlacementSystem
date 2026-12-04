@@ -2,3 +2,5 @@
 - [x] Build student sign-in and registration, plus student, placement-admin, and management workspaces.
 - [x] Verify sign-in and student registration screens, mobile layout, eligibility rules, and route checks.
 - [x] Assign placement-administrator access to bajethaparthik030330@gmail.com after registration and email confirmation.
+- [x] Add secure password recovery that routes a successful reset into the protected workspace.
+- [ ] Complete the emailed recovery link and enter the administrator workspace (waiting for the account holder to set a new password).

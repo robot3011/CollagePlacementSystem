@@ -35,3 +35,4 @@ use the editor.
 - Keep placement documents in private object storage and expose them only through owner-scoped or placement-admin policies, because offer letters contain personal information.
 - Route profile and drive changes through authenticated server functions with explicit staff-role checks, because interface controls do not enforce access.
 - Restrict security-definer role checks to the authenticated caller, because row policies need these helpers without exposing other users' roles.
+- Keep password recovery on a public reset page and require a recovery session before password changes, because reset links must work before sign-in without weakening protected routes.

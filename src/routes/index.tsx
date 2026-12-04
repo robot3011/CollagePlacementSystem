@@ -18,7 +18,7 @@ export const Route = createFileRoute("/")({
   component: EntryPage,
 });
 
-type EntryMode = "sign-in" | "register";
+type EntryMode = "sign-in" | "register" | "forgot-password";
 
 function EntryPage() {
   const navigate = useNavigate();
@@ -54,6 +54,12 @@ function EntryPage() {
         const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
         if (authError) throw authError;
         void navigate({ to: "/dashboard", replace: true });
+      } else if (mode === "forgot-password") {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (resetError) throw resetError;
+        setMessage("If an account exists for this email, a password reset link has been sent.");
       } else {
         const usn = String(form.get("usn") ?? "").trim().toUpperCase();
         const fullName = String(form.get("fullName") ?? "").trim();
@@ -107,12 +113,14 @@ function EntryPage() {
         <div className="entry-card">
           <div className="mobile-brand"><GraduationCap size={20} /> CAREER SERVICES</div>
           <p className="eyebrow">WELCOME TO YOUR PORTAL</p>
-          <h2>{mode === "sign-in" ? "Good to see you." : "Let’s get you started."}</h2>
-          <p className="entry-subtitle">{mode === "sign-in" ? "Sign in to continue to your placement workspace." : "Create your student account with your university details."}</p>
-          <div className="mode-switch" role="tablist" aria-label="Account access">
-            <button type="button" role="tab" aria-selected={mode === "sign-in"} className={mode === "sign-in" ? "selected" : ""} onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
-            <button type="button" role="tab" aria-selected={mode === "register"} className={mode === "register" ? "selected" : ""} onClick={() => { setMode("register"); setError(""); setMessage(""); }}>Student registration</button>
-          </div>
+          <h2>{mode === "sign-in" ? "Good to see you." : mode === "register" ? "Let’s get you started." : "Reset your password."}</h2>
+          <p className="entry-subtitle">{mode === "sign-in" ? "Sign in to continue to your placement workspace." : mode === "register" ? "Create your student account with your university details." : "Enter the email address linked to your account."}</p>
+          {mode !== "forgot-password" && (
+            <div className="mode-switch" role="tablist" aria-label="Account access">
+              <button type="button" role="tab" aria-selected={mode === "sign-in"} className={mode === "sign-in" ? "selected" : ""} onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>Sign in</button>
+              <button type="button" role="tab" aria-selected={mode === "register"} className={mode === "register" ? "selected" : ""} onClick={() => { setMode("register"); setError(""); setMessage(""); }}>Student registration</button>
+            </div>
+          )}
           <form className="entry-form" onSubmit={submit}>
             {mode === "register" && (
               <>
@@ -129,14 +137,26 @@ function EntryPage() {
               </>
             )}
             <label>Email address<span className="input-wrap"><Mail size={16} /><input name="email" type="email" autoComplete="email" placeholder="you@college.edu" required /></span></label>
-            <label>Password<span className="input-wrap"><LockKeyhole size={16} /><input name="password" type="password" autoComplete={mode === "sign-in" ? "current-password" : "new-password"} minLength={8} placeholder="At least 8 characters" required /></span></label>
+            {mode !== "forgot-password" && (
+              <label>Password<span className="input-wrap"><LockKeyhole size={16} /><input name="password" type="password" autoComplete={mode === "sign-in" ? "current-password" : "new-password"} minLength={8} placeholder="At least 8 characters" required /></span></label>
+            )}
+            {mode === "sign-in" && (
+              <Button type="button" variant="link" size="sm" className="justify-self-start px-0" onClick={() => { setMode("forgot-password"); setError(""); setMessage(""); }}>
+                Forgot password?
+              </Button>
+            )}
+            {mode === "forgot-password" && (
+              <Button type="button" variant="link" size="sm" className="justify-self-start px-0" onClick={() => { setMode("sign-in"); setError(""); setMessage(""); }}>
+                Back to sign in
+              </Button>
+            )}
             {error && <p className="form-alert" role="alert">{error}</p>}
             {message && <p className="form-success" role="status"><Check size={16} />{message}</p>}
             <Button type="submit" className="entry-submit" disabled={busy}>
-              {busy ? "Please wait…" : mode === "sign-in" ? "Continue to portal" : "Create student account"}<ArrowRight size={17} />
+              {busy ? "Please wait…" : mode === "sign-in" ? "Continue to portal" : mode === "register" ? "Create student account" : "Send reset link"}<ArrowRight size={17} />
             </Button>
           </form>
-          <p className="entry-note"><LockKeyhole size={13} /> Your academic details are only visible to you and authorized placement staff.</p>
+          {mode !== "forgot-password" && <p className="entry-note"><LockKeyhole size={13} /> Your academic details are only visible to you and authorized placement staff.</p>}
         </div>
         <footer className="entry-footer"><span>COLLEGE PLACEMENT SYSTEM</span><span>Built for your next opportunity.</span></footer>
       </section>
