@@ -4,3 +4,5 @@
 - [x] Assign placement-administrator access to bajethaparthik030330@gmail.com after registration and email confirmation.
 - [x] Add secure password recovery that routes a successful reset into the protected workspace.
 - [ ] Complete the emailed recovery link and enter the administrator workspace (waiting for the account holder to set a new password).
+- [x] Add clearly fictional sample students, open recruitment drives, and campus application outcomes.
+- [ ] Move the live website data to MongoDB Atlas (requires a secure Atlas connection and a migration plan for sign-in, data rules, and private offer documents).
