@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Check, GraduationCap, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { completePasswordReset } from "@/lib/auth.functions";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
@@ -25,41 +25,18 @@ function ResetPasswordPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [resetToken, setResetToken] = useState("");
 
   useEffect(() => {
-    let active = true;
-    const recoveryType = new URLSearchParams(window.location.hash.slice(1)).get("type");
-
-    if (recoveryType !== "recovery") {
+    const token = new URLSearchParams(window.location.search).get("token") ?? "";
+    setResetToken(token);
+    if (!token) {
       setError("This reset link is invalid or expired. Request a new one to continue.");
       setChecking(false);
-      return () => {
-        active = false;
-      };
+      return;
     }
-
-    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (active && event === "PASSWORD_RECOVERY" && session) {
-        setError("");
-        setRecoveryReady(true);
-        setChecking(false);
-      }
-    });
-
-    void supabase.auth.getSession().then(({ data, error: sessionError }) => {
-      if (!active) return;
-      if (sessionError || !data.session) {
-        setError("This reset link is invalid or expired. Request a new one to continue.");
-      } else {
-        setRecoveryReady(true);
-      }
-      setChecking(false);
-    });
-
-    return () => {
-      active = false;
-      listener.subscription.unsubscribe();
-    };
+    setRecoveryReady(true);
+    setChecking(false);
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -74,8 +51,7 @@ function ResetPasswordPage() {
     try {
       if (password.length < 8) throw new Error("Choose a password with at least 8 characters.");
       if (password !== confirmPassword) throw new Error("The passwords do not match.");
-      const { error: updateError } = await supabase.auth.updateUser({ password });
-      if (updateError) throw updateError;
+      await completePasswordReset({ data: { token: resetToken, password } });
       setMessage("Password updated. Opening your placement workspace…");
       await navigate({ to: "/dashboard", replace: true });
     } catch (submitError) {

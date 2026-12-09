@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, BriefcaseBusiness, Check, GraduationCap, LockKeyhole, Mail, UserRound } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { getCurrentUser, registerStudent, requestPasswordReset, signIn, verifyStudentEmail } from "@/lib/auth.functions";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/")({
@@ -29,15 +29,25 @@ function EntryPage() {
 
   useEffect(() => {
     let active = true;
-    void supabase.auth.getUser().then(({ data }) => {
-      if (active && data.user) void navigate({ to: "/dashboard", replace: true });
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (active && event === "SIGNED_IN" && session) void navigate({ to: "/dashboard", replace: true });
-    });
+    const params = new URLSearchParams(window.location.search);
+    const verificationToken = params.get("verify");
+    if (verificationToken) {
+      void verifyStudentEmail({ data: { token: verificationToken } }).then(() => {
+        if (!active) return;
+        setMode("sign-in");
+        setMessage("Email confirmed. You can now sign in to your placement workspace.");
+        window.history.replaceState({}, "", window.location.pathname);
+      }).catch((verificationError) => {
+        if (active) setError(verificationError instanceof Error ? verificationError.message : "This confirmation link is invalid or expired.");
+      });
+    }
+    if (!verificationToken) {
+      void getCurrentUser().then((user) => {
+        if (active && user) void navigate({ to: "/dashboard", replace: true });
+      }).catch(() => undefined);
+    }
     return () => {
       active = false;
-      listener.subscription.unsubscribe();
     };
   }, [navigate]);
 
@@ -51,15 +61,11 @@ function EntryPage() {
     const password = String(form.get("password") ?? "");
     try {
       if (mode === "sign-in") {
-        const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
-        if (authError) throw authError;
+        await signIn({ data: { email, password } });
         void navigate({ to: "/dashboard", replace: true });
       } else if (mode === "forgot-password") {
-        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/reset-password`,
-        });
-        if (resetError) throw resetError;
-        setMessage("If an account exists for this email, a password reset link has been sent.");
+        const result = await requestPasswordReset({ data: { email } });
+        setMessage(result.message);
       } else {
         const usn = String(form.get("usn") ?? "").trim().toUpperCase();
         const fullName = String(form.get("fullName") ?? "").trim();
@@ -70,17 +76,17 @@ function EntryPage() {
         if (!usn || !fullName || !course || !branch || !section || !Number.isFinite(cgpa) || cgpa < 0 || cgpa > 10) {
           throw new Error("Complete every student field and enter a CGPA from 0 to 10.");
         }
-        const { data, error: authError } = await supabase.auth.signUp({
+        const result = await registerStudent({ data: {
           email,
           password,
-          options: {
-            emailRedirectTo: window.location.origin,
-            data: { usn, full_name: fullName, course, branch, section, cgpa },
-          },
-        });
-        if (authError) throw authError;
-        if (data.session) void navigate({ to: "/dashboard", replace: true });
-        else setMessage("Account created. Check your email to confirm your address before signing in.");
+          usn,
+          fullName,
+          course,
+          branch,
+          section,
+          cgpa,
+        } });
+        setMessage(result.message);
       }
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "We could not complete that request.");

@@ -22,3 +22,21 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## MongoDB server configuration
+
+The browser talks only to TanStack server functions. MongoDB credentials must stay in server environment variables and must not use the `VITE_` prefix.
+
+For local development, put these values in the ignored `.env.local` file:
+
+```dotenv
+MONGODB_URI=<Atlas connection URI>
+MONGODB_DB_NAME=college_placement
+APP_URL=http://localhost:5173
+```
+
+For production, configure `MONGODB_URI`, `MONGODB_DB_NAME`, and `APP_URL` as server-side secrets/variables in the deployment environment. Email confirmation and password recovery also need `RESEND_API_KEY` and `AUTH_EMAIL_FROM`. The Worker needs Node.js compatibility enabled to use MongoDB's native driver.
+
+The app creates its MongoDB collections and indexes on first use. Existing Supabase records are not copied automatically; export and import them before switching production traffic. Existing Supabase password sessions are not reusable with the MongoDB session system, so imported users will need to confirm/reset their passwords.
+
+To prepare a placement administrator in the new database, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the local shell and run `npm run bootstrap:admin`. This creates the administrator if needed or resets that account's password and role. Do not put the administrator password in source control.

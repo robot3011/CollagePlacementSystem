@@ -5,8 +5,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ArrowUpRight, BriefcaseBusiness, Building2, CalendarDays, Check, CircleHelp, FileUp, Filter, GraduationCap, LayoutDashboard, LogOut, Plus, Search, ShieldCheck, UserRound, Users, X, Pencil, Trash2, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
-import { applyToDrive, attachOfferLetter, createPlacementDrive, deletePlacementDrive, getPlacementWorkspace, updateCampusOutcome, updateDriveStatus, updateOffCampusApplication, saveOffCampusApplication, updatePlacementDrive, updateStudentProfile } from "@/lib/placement.functions";
+import { changePassword as changeAccountPassword, signOut as signOutRequest } from "@/lib/auth.functions";
+import { applyToDrive, createPlacementDrive, deletePlacementDrive, getOfferLetter, getPlacementWorkspace, updateCampusOutcome, updateDriveStatus, updateOffCampusApplication, saveOffCampusApplication, updatePlacementDrive, updateStudentProfile, uploadOfferLetter } from "@/lib/placement.functions";
 import { campusEligibility, tierLabel, type PlacementTier } from "@/lib/placement-rules";
 
 const workspaceQuery = queryOptions({ queryKey: ["placement-workspace"], queryFn: () => getPlacementWorkspace() });
@@ -45,7 +45,7 @@ function Dashboard() {
   const [studentTab, setStudentTab] = useState<"all" | "open" | "applied">("all");
   const refresh = () => router.invalidate();
   const signOut = async () => {
-    await supabase.auth.signOut();
+    await signOutRequest();
     await router.navigate({ to: "/", replace: true });
   };
   const staff = workspace.isPlacementAdmin || workspace.isManagement;
@@ -134,7 +134,7 @@ function Dashboard() {
             <div className="table-wrap"><table><thead><tr><th>Company / role</th>{staff && <th>Candidate</th>}<th>Applied on</th><th>Stage</th><th>Offer letter</th>{placementAdmin && <th>Update stage</th>}</tr></thead><tbody>{workspace.campusApplications.map((application) => {
               const company = workspace.companies.find((item) => item.id === application.company_id);
               const student = workspace.students.find((item) => item.id === application.student_id);
-              return <tr key={application.id}><td><b>{company?.company_name ?? "Company"}</b><small>{company?.job_role ?? "Campus role"}</small></td>{staff && <td><b>{student?.full_name ?? "Student"}</b><small>{student?.usn ?? ""}</small></td>}<td>{dateLabel(application.applied_at)}</td><td><StatusPill status={application.status} /></td><td>{application.offer_file_path ? <Button size="sm" variant="outline" onClick={async () => { const { data, error } = await supabase.storage.from("placement-offer-letters").createSignedUrl(application.offer_file_path ?? "", 600); if (error || !data?.signedUrl) toast.error("This offer letter is not available."); else window.open(data.signedUrl, "_blank", "noopener,noreferrer"); }}>View PDF</Button> : <span className="quiet-cell">Not available</span>}</td>{placementAdmin && <td><select aria-label={`Update status for ${company?.company_name ?? "application"}`} value={application.status} onChange={async (event) => { try { await updateCampusOutcome({ data: { id: application.id, status: event.target.value as typeof campusStatuses[number] } }); toast.success("Application outcome updated."); await refresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not update outcome."); } }}>{campusStatuses.map((status) => <option key={status} value={status}>{statusName(status)}</option>)}</select></td>}</tr>;
+              return <tr key={application.id}><td><b>{company?.company_name ?? "Company"}</b><small>{company?.job_role ?? "Campus role"}</small></td>{staff && <td><b>{student?.full_name ?? "Student"}</b><small>{student?.usn ?? ""}</small></td>}<td>{dateLabel(application.applied_at)}</td><td><StatusPill status={application.status} /></td><td>{application.offer_file_path ? <Button size="sm" variant="outline" onClick={async () => { try { const file = await getOfferLetter({ data: { applicationId: application.id } }); const binary = atob(file.contentBase64); const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0)); const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })); window.open(url, "_blank", "noopener,noreferrer"); window.setTimeout(() => URL.revokeObjectURL(url), 60_000); } catch { toast.error("This offer letter is not available."); } }}>View PDF</Button> : <span className="quiet-cell">Not available</span>}</td>{placementAdmin && <td><select aria-label={`Update status for ${company?.company_name ?? "application"}`} value={application.status} onChange={async (event) => { try { await updateCampusOutcome({ data: { id: application.id, status: event.target.value as typeof campusStatuses[number] } }); toast.success("Application outcome updated."); await refresh(); } catch (error) { toast.error(error instanceof Error ? error.message : "Could not update outcome."); } }}>{campusStatuses.map((status) => <option key={status} value={status}>{statusName(status)}</option>)}</select></td>}</tr>;
             })}</tbody></table></div>{workspace.campusApplications.length === 0 && <EmptyState title="No campus applications yet" detail="Applications to campus drives will appear here." />}
           </section>}
           {section === "off-campus" && <OffCampusPanel applications={workspace.offCampusApplications} refresh={refresh} isStaff={staff} />}
@@ -241,10 +241,14 @@ function CandidateOutcomeRow({ application, companyName, studentName, refresh }:
     if (!file) return;
     if (file.type !== "application/pdf" || file.size > 10 * 1024 * 1024) { toast.error("Choose a PDF under 10 MB."); return; }
     setBusy(true);
-    const filePath = `${application.student_id}/${application.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    const { error } = await supabase.storage.from("placement-offer-letters").upload(filePath, file, { contentType: "application/pdf", upsert: false });
-    if (error) toast.error("Offer letter upload failed.");
-    else { try { await attachOfferLetter({ data: { applicationId: application.id, filePath } }); toast.success("Private offer letter attached."); refresh(); } catch { toast.error("Could not attach offer letter."); } }
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      await uploadOfferLetter({ data: { applicationId: application.id, fileName: file.name, contentBase64: btoa(binary) } });
+      toast.success("Private offer letter attached.");
+      refresh();
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Offer letter upload failed."); }
     setBusy(false);
     event.target.value = "";
   }
@@ -285,7 +289,7 @@ function ProfilePanel({ student, refresh }: { student: Workspace["student"]; ref
     const form = new FormData(event.currentTarget);
     const password = String(form.get("newPassword") ?? "");
     if (password.length < 8) { toast.error("Use at least 8 characters for your password."); setPasswordBusy(false); return; }
-    try { const { error } = await supabase.auth.updateUser({ password }); if (error) throw error; passwordForm.reset(); toast.success("Password changed."); }
+    try { await changeAccountPassword({ data: { password } }); passwordForm.reset(); toast.success("Password changed."); }
     catch (error) { toast.error(error instanceof Error ? error.message : "Could not change password."); }
     finally { setPasswordBusy(false); }
   }
