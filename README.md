@@ -35,7 +35,7 @@ MONGODB_DB_NAME=college_placement
 APP_URL=http://localhost:5173
 ```
 
-For production, configure `MONGODB_URI`, `MONGODB_DB_NAME`, and `APP_URL` as server-side secrets/variables in the deployment environment. Email confirmation and password recovery also need `RESEND_API_KEY` and `AUTH_EMAIL_FROM`. The Worker needs Node.js compatibility enabled to use MongoDB's native driver.
+For production, configure `MONGODB_URI` and `MONGODB_DB_NAME` as server-side secrets/variables in the deployment environment. Student registration does not require email confirmation; password recovery needs `APP_URL`, `RESEND_API_KEY`, and `AUTH_EMAIL_FROM`. The Worker needs Node.js compatibility enabled to use MongoDB's native driver.
 
 The app creates its MongoDB collections and indexes on first use. Existing Supabase records are not copied automatically; export and import them before switching production traffic. Existing Supabase password sessions are not reusable with the MongoDB session system, so imported users will need to confirm/reset their passwords.
 

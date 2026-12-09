@@ -95,16 +95,15 @@ export const registerStudent = createServerFn({ method: "POST" })
     const db = await getDatabase();
     const users = collection<UserDocument>(db, "users");
     const userId = newId();
-    const token = newToken();
     const now = new Date().toISOString();
     const user: UserDocument = {
       _id: userId,
       email: data.email,
       password_hash: await bcrypt.hash(data.password, 10),
       role: "student",
-      email_verified: false,
-      email_verification_hash: await hashToken(token),
-      email_verification_expires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      // Public student signup does not require email delivery. Users can sign in
+      // immediately; password recovery still requires access to their mailbox.
+      email_verified: true,
       student: {
         id: userId,
         usn: data.usn,
@@ -129,27 +128,7 @@ export const registerStudent = createServerFn({ method: "POST" })
       }
       throw error;
     }
-    let verifyUrl: string;
-    try {
-      verifyUrl = appUrl(`/?verify=${encodeURIComponent(token)}`);
-    } catch (error) {
-      await users.deleteOne({ _id: userId });
-      throw error;
-    }
-    if (process.env["RESEND_API_KEY"] && process.env["AUTH_EMAIL_FROM"]) {
-      try {
-        await sendAuthEmail(data.email, "Confirm your placement portal account", `<p>Confirm your student account by opening this link:</p><p><a href="${verifyUrl}">Confirm email address</a></p><p>This link expires in 24 hours.</p>`);
-      } catch (error) {
-        await users.deleteOne({ _id: userId });
-        throw error;
-      }
-      return { ok: true, message: "Account created. Check your email to confirm your address before signing in." };
-    }
-    if (process.env["NODE_ENV"] === "production") {
-      await users.deleteOne({ _id: userId });
-      throw new Error("Email delivery is not configured. Set RESEND_API_KEY and AUTH_EMAIL_FROM on the server.");
-    }
-    return { ok: true, message: `Account created. For local development, open this confirmation link: ${verifyUrl}` };
+    return { ok: true, message: "Account created. You can now sign in." };
   });
 
 export const verifyStudentEmail = createServerFn({ method: "POST" })
